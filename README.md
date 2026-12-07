@@ -2,32 +2,21 @@
 
 Multi-label detection of cardiac conditions from 12-lead electrocardiograms using the PTB-XL dataset.
 
-This project compares ten deep learning architectures that represent different ways of modelling an ECG, under one shared, deterministic and fully tracked training protocol. The selected architecture is then used to study five data augmentation methods, with explainable AI as the final stage.
-
 > **Research use only.** This is a research and scientific project. It is not a medical device, has not been clinically validated and must not be used for medical diagnosis or treatment decisions.
 
-## Table of Contents
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-- [Project Overview](#project-overview)
-- [Dataset](#dataset)
-- [Data Setup](#data-setup)
-- [Repository Structure](#repository-structure)
-- [Notebooks](#notebooks)
-- [Data Preparation](#data-preparation)
-- [Architectures](#architectures)
-- [Training Protocol](#training-protocol)
-- [Evaluation](#evaluation)
-- [Determinism and Reproducibility](#determinism-and-reproducibility)
-- [Experiment Tracking and Model Registry](#experiment-tracking-and-model-registry)
-- [Architecture Results](#architecture-results)
-- [Why cnn1d Was Selected for Augmentation](#why-cnn1d-was-selected-for-augmentation)
-- [Data Augmentation](#data-augmentation)
-- [Explainable AI](#explainable-ai)
-- [Getting Started](#getting-started)
-- [References](#references)
-- [License](#license)
+## Highlights
 
-## Project Overview
+- **Ten architectures, one protocol.** Ten backbones from five model families are trained and evaluated under one shared, deterministic and fully tracked protocol.
+- **Leakage-free split.** Patient-level iterative stratification over 20 targets, with zero leaking patient groups.
+- **Augmentation study.** Five augmentation methods are compared on `cnn1d` with paired patient-level bootstrap tests.
+- **Best model.** `cnn1d__crop` has the highest test macro AUROC of the 15 runs: 0.9412 (0.9371–0.9456).
+- **Explainable AI.** Saliency, Integrated Gradients and Grad-CAM are compared with a weight randomization check and a deletion test.
+
+## Overview
+
+This project compares ten deep learning architectures that represent different ways of modelling an ECG, under one shared, deterministic and fully tracked training protocol. The selected architecture is then used to study five data augmentation methods, with explainable AI as the final stage.
 
 **Goal.** Predict five diagnostic superclasses from a 10-second, 12-lead ECG together with the patient's age and sex. A single ECG can carry several diagnoses, so this is a multi-label problem.
 
@@ -47,7 +36,7 @@ The project is organised in three stages:
 | 2. Architectures | `./run.sh all` or `./run.sh <architecture>` | Train and evaluate the ten architectures |
 | 3. Augmentation | `./run.sh augmentation cnn1d` | Train and evaluate five augmentation methods, one at a time |
 
-Together the architectures and augmentation methods make up 15 complete training pipelines. Each one goes through the same five folds, out-of-fold threshold selection, final model training, test evaluation, confidence intervals and model registration.
+Together, the architectures and augmentation methods make up 15 complete training pipelines. Each one goes through the same five folds, out-of-fold threshold selection, final model training, test evaluation, confidence intervals and model registration.
 
 ## Dataset
 
@@ -69,107 +58,14 @@ Together the architectures and augmentation methods make up 15 complete training
 | Likelihood | Each statement has a likelihood between 0 and 100 |
 | Metadata | Age, sex, device, site, signal quality notes and human validation status |
 
-This project uses the 100 Hz signals (12 × 1000 samples per record) and the five diagnostic superclasses.
-
-## Data Setup
-
-The `data/` folder is not fully included in the repository. Only the JSON files generated in `data/processed/` are tracked. Download the dataset from the **Files** section of the [dataset page](https://physionet.org/content/ptb-xl/1.0.3/) and place its contents in `data/raw/`, so that `records100/`, `records500/` and all other files sit directly inside `data/raw/`. Nothing should be moved or renamed.
-
-The download is a single flat folder of about 3.2 GB uncompressed:
-
-| Item | Size | Content |
-|---|---|---|
-| `records100/` | 536 MB | 100 Hz signals in WFDB format (`.dat` and `.hea` per record) |
-| `records500/` | 2.6 GB | 500 Hz signals in WFDB format (`.dat` and `.hea` per record) |
-| `ptbxl_database.csv` | 6.3 MB | One row per ECG: metadata, `scp_codes`, `strat_fold` and file paths |
-| `scp_statements.csv` | 9.5 KB | SCP-ECG statements and their diagnostic superclasses |
-| `RECORDS` | 1.1 MB | List of all record paths |
-| `SHA256SUMS.txt` | 7.9 MB | Checksums for integrity verification |
-| `LICENSE.txt` | 14.5 KB | Dataset license |
-| `example_physionet.py` | 1.3 KB | Loading example shipped with the dataset |
-| `ptbxl_v102_changelog.txt` | 6.0 KB | Release notes |
-| `ptbxl_v103_changelog.txt` | 7.2 KB | Release notes |
-
-The resulting layout is:
-
-```text
-data/
-├── raw/                            dataset exactly as downloaded (not tracked)
-│   ├── records100/
-│   ├── records500/
-│   ├── example_physionet.py
-│   ├── LICENSE.txt
-│   ├── ptbxl_database.csv
-│   ├── ptbxl_v102_changelog.txt
-│   ├── ptbxl_v103_changelog.txt
-│   ├── RECORDS
-│   ├── scp_statements.csv
-│   └── SHA256SUMS.txt
-└── processed/                      generated from raw/
-    ├── cohort_records.parquet      records, labels and metadata (not tracked)
-    ├── cohort_signals_100hz.npy    signal array of the cohort (not tracked)
-    ├── normalization_stats.json    normalization statistics of every partition
-    ├── preprocessing_report.json   cohort, exclusion and duplicate report
-    ├── split_folds.json            test set and fold assignment
-    └── split_report.json           split quality report
-```
-
-`raw/` stays untouched because the paths in `ptbxl_database.csv`, `RECORDS` and `SHA256SUMS.txt` are relative to the folder that holds `records100/` and `records500/`. `processed/` holds everything generated from `raw/`.
-
-## Repository Structure
-
-```text
-.
-├── data/                           dataset and generated data
-├── mlflow/                         experiment store with all runs, models and checkpoints
-│   ├── mlflow.db                   tracking and registry database
-│   ├── artifacts/                  run artifacts and logged models
-│   ├── models/runs/                fold and final checkpoints per run
-│   ├── models/registry/            checkpoint of each registered version
-│   └── reports/architectures/      architecture reports as JSON
-├── notebooks/
-│   ├── 01_exploratory_data_analysis.ipynb
-│   ├── 02_preprocessing.ipynb
-│   ├── 03_data_split.ipynb
-│   └── 04_explainable_ai.ipynb
-├── src/
-│   ├── architectures/
-│   │   ├── __init__.py             architecture registry and factory
-│   │   ├── base.py                 shared classifier, pooling and convolution block
-│   │   ├── convolutional.py        cnn1d, fcn, resnet1d, xresnet1d, se_resnet1d, inception1d
-│   │   ├── temporal.py             tcn
-│   │   ├── recurrent.py            cnn_bilstm
-│   │   ├── attention.py            transformer1d
-│   │   └── state_space.py          s4d
-│   ├── augmentations.py            augmentation methods, registry and factory
-│   ├── config.py                   paths, constants, training config and runtime setup
-│   ├── data.py                     records, split plan, normalization and batching
-│   ├── metrics.py                  scores, threshold search and patient bootstrap
-│   ├── model_info.py               architecture reports
-│   ├── plots.py                    run figures
-│   ├── tracking.py                 MLflow tracking, checkpoints and registry
-│   └── training.py                 training pipeline and command line entry point
-├── requirements.txt
-├── run.sh                          entry point for all stages
-├── LICENSE
-└── README.md
-```
-
-## Notebooks
-
-| Notebook | Content |
-|---|---|
-| `01_exploratory_data_analysis.ipynb` | Explores the raw dataset: metadata and missing values, patient structure, age and sex, the SCP statement hierarchy, likelihoods, superclass frequency and co-occurrence, label quality, acquisition devices and sites, signal quality notes, the official folds, waveforms per superclass, power spectra, amplitudes and signal integrity. |
-| `02_preprocessing.ipynb` | Builds the cohort: caps anonymized ages, derives multi-label superclass targets and likelihoods, checks signal integrity, applies the exclusion rules, flags conflicting labels, searches for near-duplicate signals, compares filter variants, and writes the signal array, the record table and the preprocessing report. |
-| `03_data_split.ipynb` | Builds the test set and the five folds with patient-level iterative stratification, searches over candidate seeds, audits label, device and demographic balance, compares the split with the official folds, and writes the split files. |
-| `04_explainable_ai.ipynb` | Explains the `cnn1d__crop` final model on the test set: confirms its full-signal performance and thresholds, compares Saliency, Integrated Gradients and Grad-CAM with a weight randomization check and a deletion test, shows single and multi-label record explanations for all five superclasses, aligns beats to the QRS, and measures relevance by lead and beat segment, the contribution of age and sex, and the difference between detected and missed `HYP` records. |
+This project uses the 100 Hz signals (12 × 1000 samples per record) and the five diagnostic superclasses. Download instructions are in the Data Setup section.
 
 ## Data Preparation
 
 ### Cohort
 
 | Step | Records |
-|---|---|
+|---|---:|
 | Source records | 21,799 |
 | No diagnostic superclass | −411 |
 | Younger than 18 | −133 |
@@ -402,7 +298,7 @@ Open the interface from the project root:
 mlflow ui --backend-store-uri "sqlite:///$PWD/mlflow/mlflow.db" --port 5000
 ```
 
-Then visit `http://127.0.0.1:5000`.
+Then visit http://127.0.0.1:5000.
 
 ## Architecture Results
 
@@ -411,7 +307,7 @@ Values in parentheses are 95% confidence intervals. Each table is sorted by macr
 ### Out-of-Fold Results
 
 | Architecture | Macro AUROC | Macro AUPRC | Macro F1 | Macro precision | Macro recall |
-|---|---|---|---|---|---|
+|---|---:|---:|---:|---:|---:|
 | `inception1d` | 0.9323 (0.9299–0.9347) | 0.8339 (0.8283–0.8398) | 0.7567 (0.7514–0.7624) | 0.7415 (0.7351–0.7479) | 0.7741 (0.7676–0.7805) |
 | `cnn_bilstm` | 0.9320 (0.9298–0.9343) | 0.8350 (0.8297–0.8408) | 0.7565 (0.7508–0.7622) | 0.7373 (0.7303–0.7436) | 0.7788 (0.7725–0.7854) |
 | `resnet1d` | 0.9314 (0.9288–0.9339) | 0.8313 (0.8254–0.8373) | 0.7578 (0.7522–0.7636) | 0.7458 (0.7390–0.7520) | 0.7713 (0.7648–0.7785) |
@@ -426,7 +322,7 @@ Values in parentheses are 95% confidence intervals. Each table is sorted by macr
 ### Test Results
 
 | Architecture | Macro AUROC | Macro AUPRC | Macro F1 | Macro precision | Macro recall |
-|---|---|---|---|---|---|
+|---|---:|---:|---:|---:|---:|
 | `resnet1d` | 0.9372 (0.9326–0.9418) | 0.8363 (0.8244–0.8484) | 0.7522 (0.7398–0.7646) | 0.7867 (0.7735–0.8010) | 0.7349 (0.7205–0.7492) |
 | `cnn1d` | 0.9360 (0.9316–0.9407) | 0.8368 (0.8253–0.8480) | 0.7346 (0.7210–0.7468) | 0.7884 (0.7754–0.8013) | 0.7013 (0.6865–0.7158) |
 | `inception1d` | 0.9356 (0.9313–0.9403) | 0.8323 (0.8209–0.8442) | 0.7364 (0.7268–0.7472) | 0.7168 (0.7059–0.7289) | 0.7951 (0.7835–0.8074) |
@@ -441,7 +337,7 @@ Values in parentheses are 95% confidence intervals. Each table is sorted by macr
 ### Test Subsets
 
 | Architecture | Validated AUROC | Validated F1 | Certain AUROC | Certain F1 |
-|---|---|---|---|---|
+|---|---:|---:|---:|---:|
 | `resnet1d` | 0.9338 (0.9281–0.9390) | 0.7367 (0.7214–0.7510) | 0.9534 (0.9479–0.9588) | 0.7870 (0.7718–0.8012) |
 | `cnn1d` | 0.9314 (0.9255–0.9366) | 0.7206 (0.7046–0.7355) | 0.9508 (0.9457–0.9560) | 0.7572 (0.7407–0.7731) |
 | `inception1d` | 0.9311 (0.9257–0.9368) | 0.7261 (0.7133–0.7378) | 0.9500 (0.9441–0.9555) | 0.7306 (0.7168–0.7447) |
@@ -508,7 +404,7 @@ Results are in the same range. A direct ranking is not possible because the spli
 The augmentation study needs a model that is competitive, cheap to retrain and has room to benefit from regularization. Paired patient-level bootstrap differences on the out-of-fold predictions (1,000 replicates, `cnn1d` minus the other model):
 
 | Compared with | Macro AUROC difference | `HYP` AUPRC difference |
-|---|---|---|
+|---|---:|---:|
 | `inception1d` | −0.0031 (−0.0046 to −0.0017) | −0.0014 (−0.0122 to 0.0084) |
 | `cnn_bilstm` | −0.0029 (−0.0043 to −0.0014) | −0.0030 (−0.0123 to 0.0064) |
 | `resnet1d` | −0.0022 (−0.0036 to −0.0009) | +0.0099 (0.0005 to 0.0194) |
@@ -562,17 +458,17 @@ Amplitude scaling, signal inversion, time warping, permutation and SMOTE were ex
 - **`rotation`.** Normalization is reversed, the leads are projected to a vectorcardiogram with the inverse Dower transform, and only the difference caused by the rotation is added back to the 12 leads. The part of the signal outside the three-dimensional model is preserved, and limb lead relations stay intact.
 - **`crop`.** Validation, out-of-fold, final training and test predictions use all 7 windows, so thresholds come from the same inference procedure.
 - **`mixup` and `cutmix`.** The loss uses mixed labels. Training metrics use unmixed records with their original labels.
-- **Reproducibility.** See [Determinism and Reproducibility](#determinism-and-reproducibility).
+- **Reproducibility.** See the Determinism and Reproducibility section.
 - **Compatibility.** `crop` requires a model that accepts variable input length, so `transformer1d` stops with a clear error.
 
 ### Augmentation Results
 
-Baseline values are repeated from [Architecture Results](#architecture-results). Values in parentheses are 95% confidence intervals. After the baseline row, each table is sorted by macro AUROC, from highest to lowest. F1, precision and recall use the out-of-fold thresholds of each run. Decisions are based on out-of-fold macro AUROC and out-of-fold `HYP` AUPRC.
+Baseline values are repeated from the Architecture Results section. Values in parentheses are 95% confidence intervals. After the baseline row, each table is sorted by macro AUROC, from highest to lowest. F1, precision and recall use the out-of-fold thresholds of each run. Decisions are based on out-of-fold macro AUROC and out-of-fold `HYP` AUPRC.
 
 #### Out-of-Fold Results
 
 | Run | Macro AUROC | Macro AUPRC | Macro F1 | `HYP` AUROC | `HYP` AUPRC | `HYP` F1 | `HYP` recall |
-|---|---|---|---|---|---|---|---|
+|---|---:|---:|---:|---:|---:|---:|---:|
 | `cnn1d` baseline | 0.9291 (0.9267–0.9317) | 0.8279 (0.8221–0.8338) | 0.7514 (0.7458–0.7570) | 0.9168 (0.9099–0.9227) | 0.7053 (0.6848–0.7241) | 0.6339 (0.6158–0.6512) | 0.6515 (0.6311–0.6709) |
 | `cnn1d__crop` | 0.9376 (0.9352–0.9398) | 0.8450 (0.8392–0.8502) | 0.7674 (0.7621–0.7726) | 0.9213 (0.9146–0.9271) | 0.7174 (0.6970–0.7352) | 0.6435 (0.6263–0.6602) | 0.6648 (0.6433–0.6848) |
 | `cnn1d__mixup` | 0.9330 (0.9307–0.9353) | 0.8343 (0.8282–0.8404) | 0.7608 (0.7552–0.7665) | 0.9133 (0.9062–0.9196) | 0.6982 (0.6762–0.7169) | 0.6346 (0.6153–0.6523) | 0.6113 (0.5900–0.6322) |
@@ -583,7 +479,7 @@ Baseline values are repeated from [Architecture Results](#architecture-results).
 #### Test Results
 
 | Run | Macro AUROC | Macro AUPRC | Macro F1 | `HYP` AUROC | `HYP` AUPRC | `HYP` F1 | `HYP` recall |
-|---|---|---|---|---|---|---|---|
+|---|---:|---:|---:|---:|---:|---:|---:|
 | `cnn1d` baseline | 0.9360 (0.9316–0.9407) | 0.8368 (0.8253–0.8480) | 0.7346 (0.7210–0.7468) | 0.9205 (0.9091–0.9321) | 0.6992 (0.6612–0.7392) | 0.5986 (0.5594–0.6382) | 0.5766 (0.5312–0.6207) |
 | `cnn1d__crop` | 0.9412 (0.9371–0.9456) | 0.8466 (0.8353–0.8577) | 0.7704 (0.7593–0.7816) | 0.9249 (0.9137–0.9363) | 0.7111 (0.6719–0.7510) | 0.6380 (0.5996–0.6762) | 0.6314 (0.5873–0.6791) |
 | `cnn1d__mixup` | 0.9375 (0.9329–0.9424) | 0.8384 (0.8265–0.8500) | 0.7602 (0.7484–0.7719) | 0.9135 (0.9001–0.9264) | 0.6906 (0.6491–0.7302) | 0.6187 (0.5788–0.6560) | 0.5766 (0.5295–0.6201) |
@@ -594,7 +490,7 @@ Baseline values are repeated from [Architecture Results](#architecture-results).
 #### Test Subsets
 
 | Run | Validated AUROC | Validated F1 | Certain AUROC | Certain F1 |
-|---|---|---|---|---|
+|---|---:|---:|---:|---:|
 | `cnn1d` baseline | 0.9314 (0.9255–0.9366) | 0.7206 (0.7046–0.7355) | 0.9508 (0.9457–0.9560) | 0.7572 (0.7407–0.7731) |
 | `cnn1d__crop` | 0.9371 (0.9318–0.9421) | 0.7603 (0.7474–0.7736) | 0.9550 (0.9496–0.9601) | 0.7887 (0.7742–0.8027) |
 | `cnn1d__mixup` | 0.9336 (0.9281–0.9389) | 0.7452 (0.7310–0.7585) | 0.9502 (0.9446–0.9557) | 0.7805 (0.7648–0.7947) |
@@ -643,20 +539,20 @@ Paired patient-level bootstrap differences (1,000 replicates, method minus basel
 
 Two out-of-fold views are shown. The pooled view is the metric used in the tables above. It ranks the predictions of five different fold models together, so it also rewards models whose scores stay on the same scale across folds. The within-fold view computes the metric inside each fold and averages the results, so it measures ranking quality only. Ranking the scores inside each fold before pooling reproduces the within-fold macro AUROC of every run to four decimals, which confirms that the difference between the two views comes from score scale.
 
-Macro AUROC:
+**Macro AUROC:**
 
 | Run | Pooled out-of-fold | Within-fold out-of-fold | Test |
-|---|---|---|---|
+|---|---:|---:|---:|
 | `cnn1d__crop` | +0.0084 (0.0073 to 0.0096) | +0.0027 (0.0018 to 0.0035) | +0.0053 (0.0034 to 0.0072) |
 | `cnn1d__mixup` | +0.0039 (0.0027 to 0.0051) | −0.0002 (−0.0011 to 0.0006) | +0.0015 (−0.0006 to 0.0035) |
 | `cnn1d__cutmix` | +0.0036 (0.0024 to 0.0049) | +0.0005 (−0.0004 to 0.0014) | +0.0013 (−0.0007 to 0.0032) |
 | `cnn1d__rotation` | +0.0024 (0.0012 to 0.0035) | −0.0002 (−0.0011 to 0.0006) | +0.0012 (−0.0007 to 0.0030) |
 | `cnn1d__time_mask` | +0.0015 (0.0005 to 0.0025) | 0.0000 (−0.0007 to 0.0007) | +0.0008 (−0.0001 to 0.0017) |
 
-`HYP` AUPRC:
+**`HYP` AUPRC:**
 
 | Run | Pooled out-of-fold | Within-fold out-of-fold | Test |
-|---|---|---|---|
+|---|---:|---:|---:|
 | `cnn1d__crop` | +0.0121 (0.0042 to 0.0196) | +0.0041 (−0.0028 to 0.0105) | +0.0119 (−0.0021 to 0.0261) |
 | `cnn1d__mixup` | −0.0070 (−0.0162 to 0.0009) | −0.0111 (−0.0183 to −0.0043) | −0.0086 (−0.0244 to 0.0064) |
 | `cnn1d__cutmix` | +0.0017 (−0.0064 to 0.0100) | +0.0035 (−0.0033 to 0.0106) | −0.0036 (−0.0173 to 0.0099) |
@@ -818,16 +714,61 @@ All records are human-validated. Relevance is computed for the `HYP` output in b
 Python 3.12.13 is required.
 
 ```bash
-git clone <repository-url>
-cd ptbxl-ecg-cardiac-condition-detection
+git clone https://github.com/yunussgultekiin/ptbxl-ecg.git
+cd ptbxl-ecg
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+### Data Setup
+
+The `data/` folder is not fully included in the repository. Only the JSON files generated in `data/processed/` are tracked. Download the dataset from the **Files** section of the [dataset page](https://physionet.org/content/ptb-xl/1.0.3/) and place its contents in `data/raw/`, so that `records100/`, `records500/` and all other files sit directly inside `data/raw/`. Nothing should be moved or renamed.
+
+The download is a single flat folder of about 3.2 GB uncompressed:
+
+| Item | Size | Content |
+|---|---:|---|
+| `records100/` | 536 MB | 100 Hz signals in WFDB format (`.dat` and `.hea` per record) |
+| `records500/` | 2.6 GB | 500 Hz signals in WFDB format (`.dat` and `.hea` per record) |
+| `ptbxl_database.csv` | 6.3 MB | One row per ECG: metadata, `scp_codes`, `strat_fold` and file paths |
+| `scp_statements.csv` | 9.5 KB | SCP-ECG statements and their diagnostic superclasses |
+| `RECORDS` | 1.1 MB | List of all record paths |
+| `SHA256SUMS.txt` | 7.9 MB | Checksums for integrity verification |
+| `LICENSE.txt` | 14.5 KB | Dataset license |
+| `example_physionet.py` | 1.3 KB | Loading example shipped with the dataset |
+| `ptbxl_v102_changelog.txt` | 6.0 KB | Release notes |
+| `ptbxl_v103_changelog.txt` | 7.2 KB | Release notes |
+
+The resulting layout is:
+
+```text
+data/
+├── raw/                            dataset exactly as downloaded (not tracked)
+│   ├── records100/
+│   ├── records500/
+│   ├── example_physionet.py
+│   ├── LICENSE.txt
+│   ├── ptbxl_database.csv
+│   ├── ptbxl_v102_changelog.txt
+│   ├── ptbxl_v103_changelog.txt
+│   ├── RECORDS
+│   ├── scp_statements.csv
+│   └── SHA256SUMS.txt
+└── processed/                      generated from raw/
+    ├── cohort_records.parquet      records, labels and metadata (not tracked)
+    ├── cohort_signals_100hz.npy    signal array of the cohort (not tracked)
+    ├── normalization_stats.json    normalization statistics of every partition
+    ├── preprocessing_report.json   cohort, exclusion and duplicate report
+    ├── split_folds.json            test set and fold assignment
+    └── split_report.json           split quality report
+```
+
+`raw/` stays untouched because the paths in `ptbxl_database.csv`, `RECORDS` and `SHA256SUMS.txt` are relative to the folder that holds `records100/` and `records500/`. `processed/` holds everything generated from `raw/`.
+
 ### Reproducing the Project
 
-1. Download the dataset into `data/raw/` as described in [Data Setup](#data-setup).
+1. Download the dataset into `data/raw/` as described in the Data Setup section.
 2. Run the first three notebooks in order from the `notebooks/` folder. `02_preprocessing.ipynb` creates the signal array and record table, and `03_data_split.ipynb` creates the split files.
 3. Compute the normalization statistics. Training does not run without them.
 
@@ -858,6 +799,54 @@ pip install -r requirements.txt
 Architectures: `cnn1d`, `fcn`, `resnet1d`, `xresnet1d`, `se_resnet1d`, `inception1d`, `tcn`, `cnn_bilstm`, `transformer1d`, `s4d`.
 
 Augmentations: `crop`, `mixup`, `cutmix`, `rotation`, `time_mask`.
+
+## Project Structure
+
+```text
+.
+├── data/                           dataset and generated data
+├── mlflow/                         experiment store with all runs, models and checkpoints
+│   ├── mlflow.db                   tracking and registry database
+│   ├── artifacts/                  run artifacts and logged models
+│   ├── models/runs/                fold and final checkpoints per run
+│   ├── models/registry/            checkpoint of each registered version
+│   └── reports/architectures/      architecture reports as JSON
+├── notebooks/
+│   ├── 01_exploratory_data_analysis.ipynb
+│   ├── 02_preprocessing.ipynb
+│   ├── 03_data_split.ipynb
+│   └── 04_explainable_ai.ipynb
+├── src/
+│   ├── architectures/
+│   │   ├── __init__.py             architecture registry and factory
+│   │   ├── base.py                 shared classifier, pooling and convolution block
+│   │   ├── convolutional.py        cnn1d, fcn, resnet1d, xresnet1d, se_resnet1d, inception1d
+│   │   ├── temporal.py             tcn
+│   │   ├── recurrent.py            cnn_bilstm
+│   │   ├── attention.py            transformer1d
+│   │   └── state_space.py          s4d
+│   ├── augmentations.py            augmentation methods, registry and factory
+│   ├── config.py                   paths, constants, training config and runtime setup
+│   ├── data.py                     records, split plan, normalization and batching
+│   ├── metrics.py                  scores, threshold search and patient bootstrap
+│   ├── model_info.py               architecture reports
+│   ├── plots.py                    run figures
+│   ├── tracking.py                 MLflow tracking, checkpoints and registry
+│   └── training.py                 training pipeline and command line entry point
+├── requirements.txt
+├── run.sh                          entry point for all stages
+├── LICENSE
+└── README.md
+```
+
+### Notebooks
+
+| Notebook | Content |
+|---|---|
+| `01_exploratory_data_analysis.ipynb` | Explores the raw dataset: metadata and missing values, patient structure, age and sex, the SCP statement hierarchy, likelihoods, superclass frequency and co-occurrence, label quality, acquisition devices and sites, signal quality notes, the official folds, waveforms per superclass, power spectra, amplitudes and signal integrity. |
+| `02_preprocessing.ipynb` | Builds the cohort: caps anonymized ages, derives multi-label superclass targets and likelihoods, checks signal integrity, applies the exclusion rules, flags conflicting labels, searches for near-duplicate signals, compares filter variants, and writes the signal array, the record table and the preprocessing report. |
+| `03_data_split.ipynb` | Builds the test set and the five folds with patient-level iterative stratification, searches over candidate seeds, audits label, device and demographic balance, compares the split with the official folds, and writes the split files. |
+| `04_explainable_ai.ipynb` | Explains the `cnn1d__crop` final model on the test set: confirms its full-signal performance and thresholds, compares Saliency, Integrated Gradients and Grad-CAM with a weight randomization check and a deletion test, shows single and multi-label record explanations for all five superclasses, aligns beats to the QRS, and measures relevance by lead and beat segment, the contribution of age and sex, and the difference between detected and missed `HYP` records. |
 
 ## License
 
